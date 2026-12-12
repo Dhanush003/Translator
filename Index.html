@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Joyboy Translator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; padding: 40px 16px; color: #f1f5f9; font-family: "Inter", "Segoe UI", system-ui, sans-serif; background: #0b0a1f; overflow-x: hidden; }
+  body::before, body::after { content: ""; position: fixed; z-index: -1; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(90px); opacity: .45; animation: float 14s ease-in-out infinite alternate; }
+  body::before { background: #6d28d9; top: -20vmax; left: -15vmax; }
+  body::after { background: #0891b2; bottom: -22vmax; right: -15vmax; animation-delay: -7s; }
+  @keyframes float { to { transform: translate(8vmax, 6vmax) scale(1.15); } }
+  main { max-width: 1000px; margin: auto; animation: rise .7s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(20px); } }
+  header { text-align: center; margin-bottom: 28px; }
+  h1 { font-size: clamp(2.2rem, 7vw, 3.4rem); letter-spacing: -1.5px; }
+  h1 span { background: linear-gradient(90deg, #a78bfa, #f472b6, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: #a5b4fc; margin-top: 8px; }
+  .card { padding: 26px; border-radius: 28px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(20px); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 16px; align-items: center; }
+  select, textarea, button { font: inherit; color: inherit; }
+  select { width: 100%; padding: 13px 14px; margin-bottom: 12px; font-weight: 600; cursor: pointer; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: #1a1836; }
+  .panel { border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: rgba(10,9,30,.6); transition: box-shadow .25s, border-color .25s; }
+  .panel:focus-within { border-color: #a78bfa; box-shadow: 0 0 0 4px rgba(167,139,250,.2); }
+  .output { background: linear-gradient(160deg, rgba(109,40,217,.25), rgba(8,145,178,.18)); }
+  textarea { display: block; width: 100%; height: 230px; padding: 18px; border: 0; outline: 0; resize: vertical; font-size: 1.15rem; line-height: 1.6; background: transparent; }
+  textarea::placeholder { color: #7c83ad; }
+  .busy textarea { animation: pulse 1s ease-in-out infinite alternate; background: rgba(167,139,250,.18); }
+  @keyframes pulse { from { opacity: .4; } }
+  .tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; min-height: 54px; padding: 10px 12px; font-size: .82rem; color: #94a3b8; border-top: 1px solid rgba(255,255,255,.08); }
+  .tools span:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { cursor: pointer; border: 0; border-radius: 999px; transition: transform .15s, background .2s; }
+  button:hover { transform: translateY(-2px); }
+  button:focus-visible, select:focus-visible { outline: 3px solid #22d3ee; }
+  button:disabled { opacity: .5; cursor: wait; transform: none; }
+  [hidden] { display: none !important; }
+  .small { padding: 7px 13px; background: rgba(255,255,255,.09); color: #e2e8f0; }
+  .small:hover, .chips button.active { background: #7c3aed; }
+  .small.listening { background: #e11d48; }
+  #swap { width: 52px; height: 52px; font-size: 1.4rem; background: linear-gradient(135deg, #7c3aed, #0891b2); }
+  #swap:hover { transform: rotate(180deg); }
+  #go { display: block; margin: 24px auto 0; padding: 16px 64px; font-size: 1.1rem; font-weight: 700; color: #fff; background: linear-gradient(90deg, #7c3aed, #db2777, #7c3aed); background-size: 200%; box-shadow: 0 10px 30px rgba(219,39,119,.35); }
+  #go:hover { background-position: 100%; }
+  #status { text-align: center; min-height: 1.5em; margin-top: 12px; color: #fda4af; }
+  #history h2 { font-size: .85rem; color: #a5b4fc; margin: 12px 0 10px; }
+  #history button { display: block; width: 100%; text-align: left; padding: 12px 16px; margin-bottom: 8px; border-radius: 14px; background: rgba(255,255,255,.06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 700px) {
+    body { padding: 24px 12px; }
+    .grid { grid-template-columns: minmax(0,1fr); }
+    #swap { justify-self: center; }
+    .card { padding: 16px; }
+    #go { width: 100%; }
+    textarea { height: 170px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🌍 <span>Joyboy</span></h1>
+    <p>Speak to the world in its own language</p>
+  </header>
+
+  <div class="card">
+    <div class="chips" id="chips" aria-label="Popular target languages"></div>
+    <div class="grid">
+      <section>
+        <select id="from" aria-label="Translate from"></select>
+        <div class="panel">
+          <textarea id="input" maxlength="2000" placeholder="Type or paste your text..." dir="auto"></textarea>
+          <div class="tools">
+            <span id="count">0 / 2000</span>
+            <span>
+              <button class="small" id="mic">🎤 Speak</button>
+              <button class="small" id="clear">Clear</button>
+              <button class="small" id="speakIn">🔊 Listen</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <button id="swap" title="Swap languages" aria-label="Swap languages">⇄</button>
+
+      <section>
+        <select id="to" aria-label="Translate to"></select>
+        <div class="panel output">
+          <textarea id="output" placeholder="Translation" readonly dir="auto"></textarea>
+          <div class="tools">
+            <span>Ctrl + Enter to translate</span>
+            <span>
+              <button class="small" id="copy">📋 Copy</button>
+              <button class="small" id="speakOut">🔊 Listen</button>
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <button id="go">Translate</button>
+    <div id="status" role="status"></div>
+    <div id="history"></div>
+  </div>
+</main>
+
+<script>
+  const codes = ("af sq am ar hy as ay az bm eu be bn bho bs bg my ca ceb ny zh-CN zh-TW co hr cs da dv doi " +
+    "nl dz en eo et ee fo fj fil fi fr fy gl lg ka de el gn gu ht ha haw he hi hmn hu is ig ilo id ga it " +
+    "ja jv kn kk km rw gom ko kri ku ckb ky lo la lv ln lt lb mk mai mg ms ml mt mi mr mni lus mn ne no " +
+    "or om ps fa pl pt pa qu ro rn ru sm sa gd sr st tn sn sd si sk sl so es su sw sv tl tg ta tt te th " +
+    "bo ti to ts tr tk tw uk ur ug uz vi cy wo xh yi yo zu").split(" ");
+
+  const $ = id => document.getElementById(id);
+  const from = $("from"), to = $("to"), input = $("input"), output = $("output");
+  const names = new Intl.DisplayNames(["en"], { type: "language" });
+  const languages = codes.map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+
+  from.add(new Option("✨ Detect language", "Autodetect"));
+  for (const [code, name] of languages) {
+    from.add(new Option(name, code));
+    to.add(new Option(name, code));
+  }
+  from.value = "en";
+  to.value = "hi";
+
+  const size = text => new TextEncoder().encode(text).length;
+
+  // The free service takes 500 bytes per request, so long text is split into pieces
+  function split(line) {
+    const parts = [];
+    let current = "";
+    for (const word of line.split(/(?<=\s)/)) {
+      const pieces = size(word) > 450 ? Array.from(word) : [word];
+      for (const piece of pieces) {
+        if (size(current + piece) > 450) { parts.push(current); current = ""; }
+        current += piece;
+      }
+    }
+    if (current) parts.push(current);
+    return parts;
+  }
+
+  async function request(text) {
+    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) +
+      "&langpair=" + from.value + "|" + to.value;
+    const data = await (await fetch(url)).json();
+    if (Number(data.responseStatus) !== 200) throw new Error(data.responseDetails);
+    return data.responseData.translatedText;
+  }
+
+  async function translate() {
+    const text = input.value.trim();
+    $("status").textContent = "";
+    if (!text || $("go").disabled) return;
+    if (from.value === to.value) { output.value = text; return; }
+
+    $("go").disabled = true;
+    $("go").textContent = "Translating...";
+    output.value = "";
+    output.closest(".panel").classList.add("busy");
+    try {
+      const lines = [];
+      for (const line of text.split("\n")) {
+        const results = [];
+        for (const part of split(line.trim())) results.push(await request(part));
+        lines.push(results.join(" "));
+      }
+      output.value = lines.join("\n");
+      remember(text, output.value);
+    } catch (error) {
+      $("status").textContent = "Could not translate: " + (error.message || "check your internet connection");
+    } finally {
+      output.closest(".panel").classList.remove("busy");
+      $("go").disabled = false;
+      $("go").textContent = "Translate";
+    }
+  }
+
+  function speak(text, lang) {
+    if (!text || !window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const voice = new SpeechSynthesisUtterance(text);
+    if (lang !== "Autodetect") voice.lang = lang;
+    speechSynthesis.speak(voice);
+  }
+
+  const updateCount = () => $("count").textContent = input.value.length + " / 2000";
+
+  $("go").onclick = translate;
+  input.oninput = updateCount;
+  input.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) translate(); };
+  $("clear").onclick = () => { input.value = output.value = $("status").textContent = ""; updateCount(); };
+  $("speakIn").onclick = () => speak(input.value, from.value);
+  $("speakOut").onclick = () => speak(output.value, to.value);
+  $("copy").onclick = async () => {
+    if (!output.value) return;
+    try {
+      await navigator.clipboard.writeText(output.value);
+      $("copy").textContent = "✅ Copied";
+    } catch {
+      output.select();
+      $("copy").textContent = "Press Ctrl+C";
+    }
+    setTimeout(() => $("copy").textContent = "📋 Copy", 1500);
+  };
+  $("swap").onclick = () => {
+    if (from.value === "Autodetect") {
+      $("status").textContent = "Choose a source language before swapping.";
+      return;
+    }
+    [from.value, to.value] = [to.value, from.value];
+    if (output.value) input.value = output.value.slice(0, 2000);
+    output.value = "";
+    updateCount();
+  };
+  // Quick buttons for popular target languages
+  for (const code of ["en", "hi", "ta", "te", "es", "fr", "ar", "ja"]) {
+    const chip = document.createElement("button");
+    chip.className = "small";
+    chip.textContent = names.of(code);
+    chip.dataset.code = code;
+    chip.onclick = () => { to.value = code; markChip(); translate(); };
+    $("chips").append(chip);
+  }
+  function markChip() {
+    for (const chip of $("chips").children) chip.classList.toggle("active", chip.dataset.code === to.value);
+  }
+  to.onchange = markChip;
+  $("swap").addEventListener("click", markChip);
+  markChip();
+
+  // Last three translations (kept only until the page is closed)
+  const recent = [];
+  function remember(source, result) {
+    recent.unshift({ source, result, from: from.value, to: to.value });
+    recent.length = Math.min(recent.length, 3);
+    const title = document.createElement("h2");
+    title.textContent = "Recent";
+    $("history").replaceChildren(title, ...recent.map(item => {
+      const row = document.createElement("button");
+      row.textContent = item.source + "  →  " + item.result;
+      row.onclick = () => {
+        from.value = item.from; to.value = item.to;
+        input.value = item.source; output.value = item.result;
+        updateCount(); markChip();
+      };
+      return row;
+    }));
+  }
+
+  // Voice typing (only shown in browsers that support speech recognition)
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) $("mic").hidden = true;
+  else {
+    let active = null;
+    $("mic").onclick = () => {
+      if (active) { active.stop(); return; }
+      if (from.value === "Autodetect") { $("status").textContent = "Choose a source language to use voice typing."; return; }
+      $("status").textContent = "";
+      active = new Recognition();
+      active.lang = from.value;
+      active.onresult = e => { input.value = (input.value + " " + e.results[0][0].transcript).trim().slice(0, 2000); updateCount(); };
+      active.onerror = e => $("status").textContent = "Voice typing failed: " + e.error;
+      active.onend = () => { active = null; $("mic").classList.remove("listening"); };
+      active.start();
+      $("mic").classList.add("listening");
+    };
+  }
+</script>
+</body>
+</html>
